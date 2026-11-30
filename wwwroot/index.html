@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini 21</title>
+    <meta
+      name="description"
+      content="1–10 arasında sayı çekerek toplamı tam 21 yapmaya çalıştığın koyu yeşil oyun masası temalı Türkçe sayı oyunu arayüzü."
+    />
+    <meta property="og:title" content="Mini 21" />
+    <meta
+      property="og:description"
+      content="1–10 arasında sayı çekerek toplamı tam 21 yapmaya çalıştığın koyu yeşil oyun masası temalı Türkçe sayı oyunu arayüzü."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body data-mode="real" data-game-status="idle">
+    <div class="table-shell">
+      <header class="page-header">
+        <div class="brand-block">
+          <div class="brand-heading-row">
+            <h1 class="brand-title">Mini 21</h1>
+            <span id="demo-badge" class="demo-label" hidden>Demo modu</span>
+          </div>
+          <p class="rules-copy">
+            1–10 arasında sayı çek. Toplamı tam 21 yap ya da istediğin anda dur.
+          </p>
+        </div>
+      </header>
+
+      <main class="table-layout">
+        <section
+          class="panel game-panel"
+          aria-labelledby="game-panel-title"
+          aria-busy="false"
+          id="game-panel"
+        >
+          <div class="panel-header">
+            <h2 id="game-panel-title" class="panel-title">Oyun masası</h2>
+            <span id="active-game-label" class="panel-meta">Oyun seçilmedi</span>
+          </div>
+
+          <div class="score-stage" id="score-stage" data-status="idle">
+            <p class="score-caption">Toplam puan</p>
+            <output
+              id="score-value"
+              class="score-value"
+              aria-live="polite"
+              aria-label="Toplam puan"
+            >0</output>
+            <p id="score-subtext" class="score-subtext">
+              Başlamak için yeni oyun aç.
+            </p>
+
+            <div class="target-meter" aria-label="21 hedefine ilerleme">
+              <div
+                id="target-bar"
+                class="target-bar"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="21"
+                aria-valuenow="0"
+                aria-valuetext="0 / 21"
+              >
+                <div id="target-fill" class="target-fill"></div>
+              </div>
+              <div class="target-scale" aria-hidden="true">
+                <span>0</span>
+                <span>Hedef 21</span>
+              </div>
+            </div>
+
+            <div
+              id="status-display"
+              class="status-readout"
+              data-status="idle"
+              aria-live="polite"
+            >
+              <span class="status-mark" aria-hidden="true"></span>
+              <span id="status-text" class="status-text">Oyun bekleniyor</span>
+            </div>
+          </div>
+
+          <div
+            id="game-error"
+            class="alert-banner"
+            role="alert"
+            hidden
+          ></div>
+
+          <div class="action-bar" role="group" aria-label="Oyun işlemleri">
+            <button
+              type="button"
+              id="btn-new-game"
+              class="btn btn-primary"
+              data-start="true"
+            >
+              Yeni oyun
+            </button>
+            <button
+              type="button"
+              id="btn-draw"
+              class="btn btn-secondary"
+              disabled
+            >
+              Sayı çek
+            </button>
+            <button
+              type="button"
+              id="btn-stop"
+              class="btn btn-outline"
+              disabled
+            >
+              Dur
+            </button>
+          </div>
+        </section>
+
+        <section
+          class="panel history-panel"
+          aria-labelledby="history-panel-title"
+          aria-busy="false"
+          id="history-panel"
+        >
+          <div class="panel-header">
+            <div class="history-title-group">
+              <h2 id="history-panel-title" class="panel-title">Oyun geçmişi</h2>
+              <span id="history-count" class="panel-meta" hidden></span>
+            </div>
+            <button
+              type="button"
+              id="btn-refresh"
+              class="btn btn-ghost"
+            >
+              Yenile
+            </button>
+          </div>
+
+          <div
+            id="history-error"
+            class="alert-banner"
+            role="alert"
+            hidden
+          ></div>
+
+          <div id="history-empty" class="history-empty">
+            <p class="history-empty-text">Henüz kayıtlı oyun yok</p>
+          </div>
+
+          <div id="history-table-wrap" class="history-table-wrap" hidden>
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th scope="col">Oyun</th>
+                  <th scope="col" class="col-score">Toplam</th>
+                  <th scope="col" class="col-status">Durum</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

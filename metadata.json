@@ -1,0 +1,6 @@
+{
+  "name": "Mini 21",
+  "description": "1–10 arasında sayı çekerek toplamı tam 21 yapmaya çalıştığın koyu yeşil oyun masası temalı Türkçe sayı oyunu arayüzü.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
