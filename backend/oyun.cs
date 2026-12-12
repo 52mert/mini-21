@@ -7,6 +7,8 @@ public class Oyun{
     public DateTime CreatedAt {get; set;}
     public string isim {get; set;}
     public DateTime KayitTarihi {get; set;}
+    public int MasaGorunenSkoru { get; set; }
+    public List<KartCekisi> Kartlar { get; set; } = new List<KartCekisi>();
 }
 
 /*

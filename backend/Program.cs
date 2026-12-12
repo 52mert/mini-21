@@ -4,7 +4,21 @@ var app = builder.Build();
 app.MapGet("/api/games",oyunistegi);
 app.MapPost("/api/games", oyunbaslat);
 app.MapPost("/api/games/{gameId}/stop", oyunDurdurIstegi);
-app.MapPost("/api/games/{gameId}/draw-card",kartcek);
+app.MapPost("/api/games/{gameId}/draw-card",PlayerKartCek);
+app.MapGet("/api/games/{gameId}/detaygetir",OyunDetayGetir);
+
+IResult OyunDetayGetir(int gameId)
+{
+    var oyundeposu = depo();
+    string baglanti = baglantiMetni();
+
+    Oyun? oyunDetay = oyundeposu.OyunDetayGetir(baglanti, gameId, 4);
+
+    if (oyunDetay == null)
+        return Results.NotFound("Oyun bulunamadı.");
+
+    return Results.Ok(oyunDetay);
+}
 
 GameStore depo(){
     GameStore deposu=new GameStore();
@@ -34,20 +48,24 @@ IResult oyunDurdurIstegi(int gameId){
 var oyundeposu= depo();
    string baglanti = baglantiMetni();
        
-        bool sonuc = oyundeposu.OyunDurdur(baglanti,5,gameId);
+        bool sonuc = oyundeposu.OyunDurdur(baglanti,4,gameId);
         if(sonuc){
            return Results.Ok("Oyun durduruldu.");
         }
          return Results.Conflict("Bu oyuncu için durdurulabilecek aktif oyun bulunamadı.");
 }
-IResult kartcek(int gameId){
-var oyundeposu= depo();
-string baglanti =baglantiMetni();
-bool sonuc =oyundeposu.kartCek(baglanti,gameId);
-if(sonuc){
+IResult PlayerKartCek(int gameId)
+{
+    var oyundeposu = depo();
+    string baglanti = baglantiMetni();
+
+    bool cekildi = oyundeposu.PlayerKartCek(baglanti, gameId, 4);
+
+    if (!cekildi)
+        return Results.Conflict("Kart çekilebilecek aktif oyun bulunamadı.");
+
     return Results.Ok("Kart çekildi.");
-}
-return Results.Conflict("Kart çekilebilecek aktif oyun bulunamadı.");
 }
 
 app.Run();
+ 
