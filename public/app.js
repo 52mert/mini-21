@@ -6,7 +6,8 @@
   var STATUS_LABELS = {
     Playing: 'Devam ediyor',
     Won: 'Kazandın',
-    Lost: '21’i geçtin',
+    Lost: 'Kaybettin',
+    Draw: 'Berabere',
     Stopped: 'Durduruldu',
   };
 
@@ -30,9 +31,9 @@
     if (!raw || typeof raw !== 'object') {
       throw new Error('Sunucudan geçerli oyun verisi alınamadı.');
     }
-    var gameId = Number(raw.gameId);
+    var gameId = Number(raw.oyunId ?? raw.gameId);
     var score = Number(raw.score);
-    var status = String(raw.status || '');
+    var status = String(raw.status1 ?? raw.status ?? '');
 
     if (!Number.isFinite(gameId) || !Number.isFinite(score) || !STATUS_LABELS[status]) {
       throw new Error('Sunucudan beklenen biçimde oyun verisi dönmedi.');
@@ -72,6 +73,7 @@
       if (looksLikeJson) {
         try {
           var parsed = JSON.parse(trimmed);
+          if (typeof parsed === 'string') return parsed;
           if (parsed && typeof parsed.detail === 'string' && parsed.detail.trim()) {
             return parsed.detail.trim();
           }
@@ -127,41 +129,43 @@
       }
     }
 
+    const gamesUrl = '/api/games';
+
+    async function getGame(gameId) {
+      const data = await requestJson(
+        gamesUrl + '/' + gameId + '/detaygetir', 'GET', 'Oyun detayları alınamadı.'
+      );
+      const game = normalizeGame(data);
+      if (game.gameId !== gameId || !Array.isArray(data.kartlar)) {
+        throw new Error('Kart listesi alınamadı.');
+      }
+      game.cards = data.kartlar;
+      game.dealerScore = data.masaGorunenSkoru;
+      return game;
+    }
+
+    // Hamle yanıtı sadece mesaj içerir. Güncel eli ayrıca okuyoruz.
+    async function play(gameId, action) {
+      await requestJson(gamesUrl + '/' + gameId + '/' + action, 'POST', 'Hamle yapılamadı.');
+      return getGame(gameId);
+    }
+
     return {
       mode: 'real',
+      getGame,
       async getGames() {
-        var data = await requestJson(
-          '/api/games',
-          'GET',
-          'Oyun geçmişi yüklenemedi.'
-        );
+        const data = await requestJson(gamesUrl, 'GET', 'Oyun geçmişi yüklenemedi.');
         return normalizeGameList(data);
       },
       async createGame() {
-        var data = await requestJson(
-          '/api/games',
-          'POST',
-          'Yeni oyun başlatılamadı.'
-        );
-        return normalizeGame(data);
+        const data = await requestJson(gamesUrl, 'POST', 'Oyun başlatılamadı.');
+        return getGame(normalizeGame(data).gameId);
       },
-      async drawNumber(gameId) {
-        var encodedId = encodeURIComponent(String(gameId));
-        var data = await requestJson(
-          '/api/games/' + encodedId + '/draw',
-          'POST',
-          'Sayı çekme işlemi başarısız oldu.'
-        );
-        return normalizeGame(data);
+      drawNumber(gameId) {
+        return play(gameId, 'draw-card');
       },
-      async stopGame(gameId) {
-        var encodedId = encodeURIComponent(String(gameId));
-        var data = await requestJson(
-          '/api/games/' + encodedId + '/stop',
-          'POST',
-          'Oyunu durdurma işlemi başarısız oldu.'
-        );
-        return normalizeGame(data);
+      stopGame(gameId) {
+        return play(gameId, 'stop');
       },
     };
   }
@@ -251,19 +255,13 @@
     if (!game) {
       return 'Başlamak için yeni oyun aç.';
     }
+    if (game.status === 'Draw') return 'İki elin puanı eşit.';
     if (game.status === 'Won') {
-      if (lastDrawDelta !== null) {
-        return 'Son çekilen +' + lastDrawDelta + ' · Tam 21 yaptın.';
-      }
-      return 'Tam 21 yaptın.';
+      if (game.dealerScore > 21) return 'Masa 21’i aştı.';
+      return game.score === 21 ? 'Tam 21 yaptın.' : 'Puanın masadan yüksek.';
     }
     if (game.status === 'Lost') {
-      var excess = game.score - TARGET_SCORE;
-      var excessText = '21’i ' + excess + ' puan aştın.';
-      if (lastDrawDelta !== null) {
-        return 'Son çekilen +' + lastDrawDelta + ' · ' + excessText;
-      }
-      return excessText;
+      return game.score > 21 ? '21’i ' + (game.score - 21) + ' puan aştın.' : 'Masanın puanı daha yüksek.';
     }
     if (game.status === 'Stopped') {
       return game.score + ' puanda durdun.';
@@ -310,7 +308,7 @@
 
     async function refreshHistory(options) {
       var opts = options || {};
-      if (state.isHistoryBusy && !opts.force) {
+      if (state.isHistoryBusy || (state.isActionBusy && !opts.afterAction)) {
         return false;
       }
 
@@ -337,7 +335,7 @@
     }
 
     async function runGameAction(actionFn, computeDelta) {
-      if (state.isActionBusy) {
+      if (state.isActionBusy || state.isHistoryBusy) {
         return false;
       }
 
@@ -352,6 +350,12 @@
       } catch (err) {
         state.gameError =
           err && err.message ? err.message : 'İşlem tamamlanamadı.';
+        // Yanıt kaybolsa bile POST tamamlanmış olabilir. Hamleyi tekrarlama.
+        if (apiClient.getGame) {
+          state.currentGame = null;
+          await refreshHistory({ afterAction: true });
+          state.gameError += ' Güncel eli geçmişten açabilirsin.';
+        }
         state.isActionBusy = false;
         emit(false);
         return false;
@@ -380,7 +384,7 @@
       emit(scoreChanged);
 
       try {
-        await refreshHistory({ afterAction: true, force: true });
+        await refreshHistory({ afterAction: true });
       } finally {
         state.isActionBusy = false;
         emit(false);
@@ -390,6 +394,21 @@
     }
 
     return {
+      async showGame(gameId) {
+        if (state.isActionBusy || state.isHistoryBusy) return;
+        state.isActionBusy = true;
+        state.gameError = '';
+        emit(false);
+        try {
+          state.currentGame = await apiClient.getGame(gameId);
+          state.lastDrawDelta = null;
+        } catch (error) {
+          state.gameError = error.message;
+        } finally {
+          state.isActionBusy = false;
+          emit(false);
+        }
+      },
       getState: function () {
         return {
           mode: state.mode,
@@ -466,6 +485,9 @@
 
     dom.body.dataset.mode = isDemo ? 'demo' : 'real';
     dom.demoBadge.hidden = !isDemo;
+    if (isDemo) {
+      document.querySelector('.rules-copy').textContent = 'Demo modunda 1–10 arasında sayı çekerek 21’e ulaş.';
+    }
 
     function triggerScorePop() {
       dom.scoreValue.classList.remove('is-updated');
@@ -498,7 +520,16 @@
 
         var tdId = document.createElement('td');
         tdId.className = 'cell-game-id';
-        tdId.textContent = '#' + game.gameId;
+        if (isDemo) {
+          tdId.textContent = '#' + game.gameId;
+        } else {
+          const button = document.createElement('button');
+          button.className = 'history-link';
+          button.textContent = '#' + game.gameId;
+          button.setAttribute('aria-label', 'Oyun ' + game.gameId + ' detayları');
+          button.dataset.gameId = game.gameId;
+          tdId.appendChild(button);
+        }
 
         var tdScore = document.createElement('td');
         tdScore.className = 'cell-score';
@@ -531,12 +562,37 @@
       dom.historyBody.appendChild(fragment);
     }
 
+    function renderHand(id, cards) {
+      const hand = document.getElementById(id);
+      hand.hidden = cards.length === 0;
+      hand.replaceChildren();
+      for (const card of cards) {
+        const tile = document.createElement('span');
+        tile.className = 'playing-card';
+        if (card.isFaceDown) {
+          tile.classList.add('face-down');
+          tile.setAttribute('aria-label', 'Kapalı kart');
+          tile.textContent = '◆';
+        } else {
+          tile.textContent = card.cardValue;
+          tile.dataset.value = card.cardValue;
+        }
+        hand.appendChild(tile);
+      }
+    }
+
     function render(state, scoreChanged) {
       var game = state.currentGame;
       var statusKey = game ? game.status : 'idle';
       var playing = isGamePlaying(game);
       var score = game ? game.score : 0;
 
+      const cards = game?.cards ?? [];
+      document.getElementById('dealer').hidden = !cards.length;
+      document.getElementById('dealer-score').textContent = game?.dealerScore ?? '';
+      renderHand('dealer-hand', cards.filter(card => card.isDealer));
+      renderHand('player-hand', cards.filter(card => !card.isDealer));
+      const busy = state.isActionBusy || state.isHistoryBusy;
       dom.body.dataset.gameStatus = statusKey;
       dom.gamePanel.setAttribute('aria-busy', state.isActionBusy ? 'true' : 'false');
       dom.historyPanel.setAttribute('aria-busy', state.isHistoryBusy ? 'true' : 'false');
@@ -561,11 +617,11 @@
       dom.btnNewGame.className = playing ? 'btn btn-secondary' : 'btn btn-primary';
       dom.btnDraw.className = playing ? 'btn btn-primary' : 'btn btn-secondary';
 
-      dom.btnNewGame.disabled = state.isActionBusy;
-      dom.btnDraw.disabled = state.isActionBusy || !playing;
-      dom.btnStop.disabled = state.isActionBusy || !playing;
+      dom.btnNewGame.disabled = busy;
+      dom.btnDraw.disabled = busy || !playing;
+      dom.btnStop.disabled = busy || !playing;
 
-      dom.btnRefresh.disabled = state.isHistoryBusy;
+      dom.btnRefresh.disabled = busy;
       dom.btnRefresh.textContent = state.isHistoryBusy ? 'Yenileniyor…' : 'Yenile';
 
       if (state.gameError) {
@@ -585,9 +641,17 @@
       }
 
       renderHistory(state.history, game);
+      for (const button of dom.historyBody.querySelectorAll('button')) {
+        button.disabled = busy;
+      }
     }
 
     var controller = createController(apiClient, render);
+
+    dom.historyBody.addEventListener('click', event => {
+      const button = event.target.closest('[data-game-id]');
+      if (button) controller.showGame(Number(button.dataset.gameId));
+    });
 
     dom.btnNewGame.addEventListener('click', function () {
       controller.startNewGame();

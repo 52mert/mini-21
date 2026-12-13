@@ -21,7 +21,8 @@ test('status mapping matches Turkish labels from brief', () => {
   const Mini21 = loadMini21();
   assert.equal(Mini21.getStatusLabel('Playing'), 'Devam ediyor');
   assert.equal(Mini21.getStatusLabel('Won'), 'Kazandın');
-  assert.equal(Mini21.getStatusLabel('Lost'), '21’i geçtin');
+  assert.equal(Mini21.getStatusLabel('Lost'), 'Kaybettin');
+  assert.equal(Mini21.getStatusLabel('Draw'), 'Berabere');
   assert.equal(Mini21.getStatusLabel('Stopped'), 'Durduruldu');
 });
 
@@ -88,15 +89,24 @@ test('real API uses exact relative routes, no POST body, and extracts detail on 
         ok: true,
         status: 200,
         headers: { get: () => 'application/json' },
-        text: async () => JSON.stringify({ gameId: 7, score: 0, status: 'Playing' }),
+        text: async () => JSON.stringify({ oyunId: 7, score: 12, status1: 'Playing' }),
       };
     }
-    if (url === '/api/games/7/draw' && init.method === 'POST') {
+    if (url === '/api/games/7/draw-card' && init.method === 'POST') {
       return {
         ok: false,
         status: 400,
         headers: { get: () => 'application/problem+json' },
         text: async () => JSON.stringify({ title: 'Bad Request', detail: 'Oyun zaten bitti.' }),
+      };
+    }
+    if (url === '/api/games/7/detaygetir' && init.method === 'GET') {
+      return {
+        ok: true,
+        text: async () => JSON.stringify({
+          oyunId: 7, score: 12, status1: 'Playing', masaGorunenSkoru: 6,
+          kartlar: [{ isFaceDown: true, isDealer: true, cardValue: null }]
+        }),
       };
     }
     if (url === '/api/games/7/stop' && init.method === 'POST') {
@@ -121,7 +131,9 @@ test('real API uses exact relative routes, no POST body, and extracts detail on 
   const api = Mini21.createRealApiClient(mockFetch);
 
   const created = await api.createGame();
-  assert.deepEqual(created, { gameId: 7, score: 0, status: 'Playing' });
+  assert.equal(created.score, 12);
+  assert.equal(created.dealerScore, 6);
+  assert.equal(created.cards[0].cardValue, null);
   assert.equal(calls[0].url, '/api/games');
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.body, undefined);
@@ -245,4 +257,42 @@ test('wwwroot static files stay in sync with root/public preview files', () => {
     fs.readFileSync('public/app.js', 'utf8'),
     fs.readFileSync('wwwroot/app.js', 'utf8')
   );
+});
+
+test('new hand, draw, stop and history selection read the current hand from the API', async () => {
+  const Mini21 = loadMini21();
+  const calls = [];
+  const hand = {
+    oyunId: 42, status1: 'Playing', score: 12, masaGorunenSkoru: 8,
+    kartlar: [{ isDealer: true, isFaceDown: true, cardValue: null }],
+  };
+  const api = Mini21.createRealApiClient(async (url, { method }) => {
+    calls.push(method + ' ' + url);
+    if (url.endsWith('/draw-card')) hand.score = 18;
+    if (url.endsWith('/stop')) {
+      hand.status1 = 'Draw';
+      hand.masaGorunenSkoru = 18;
+      hand.kartlar[0] = { isDealer: true, isFaceDown: false, cardValue: 10 };
+    }
+    if (method === 'POST') {
+      return Response.json(url === '/api/games' ? { ...hand, kartlar: [] } : 'Tamam');
+    }
+    return Response.json(url === '/api/games' ? [hand] : hand);
+  });
+  const controller = Mini21.createController(api);
+  await controller.startNewGame();
+  assert.equal(controller.getState().currentGame.cards[0].cardValue, null);
+  await controller.draw();
+  assert.equal(controller.getState().currentGame.score, 18);
+  await controller.stop();
+  assert.equal(controller.getState().currentGame.status, 'Draw');
+  assert.equal(controller.getState().currentGame.cards[0].cardValue, 10);
+  assert.equal(await controller.draw(), false);
+  await controller.showGame(42);
+  assert.deepEqual(calls, [
+    'POST /api/games', 'GET /api/games/42/detaygetir', 'GET /api/games',
+    'POST /api/games/42/draw-card', 'GET /api/games/42/detaygetir', 'GET /api/games',
+    'POST /api/games/42/stop', 'GET /api/games/42/detaygetir', 'GET /api/games',
+    'GET /api/games/42/detaygetir',
+  ]);
 });

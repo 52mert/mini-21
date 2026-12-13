@@ -693,3 +693,71 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Masa ve oyuncu elleri */
+#dealer {
+  width: 100%;
+  padding-bottom: 18px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.hand-label { color: var(--text-secondary); font-weight: 600; }
+#dealer-score { color: var(--accent-brass-hover); margin-left: 5px; }
+.hand {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.playing-card {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: clamp(47px, 5vw, 64px);
+  aspect-ratio: 5/7;
+  font: bold 2rem var(--font-display);
+  color: #143a2a;
+  border-radius: 7px;
+  background: linear-gradient(140deg, #fffdf5, #f4ead6);
+  box-shadow: 0 3px 6px #0004;
+}
+.playing-card::before, .playing-card::after {
+  content: attr(data-value);
+  position: absolute;
+  font-size: .75rem;
+  top: 3px;
+  left: 5px;
+}
+.playing-card::after {
+  inset: auto 5px 3px auto;
+  transform: rotate(180deg);
+}
+.face-down {
+  color: #f3ce84;
+  border: 3px solid #f4ead6;
+  background: repeating-linear-gradient(45deg, transparent 0 5px, #eacd8738 5px 6px),
+              repeating-linear-gradient(-45deg, #174534 0 5px, #446343 5px 6px);
+  outline: 1px solid #d9b35c;
+  outline-offset: -6px;
+}
+.score-stage:has(#dealer:not([hidden])) { padding: 16px 12px; }
+#dealer:not([hidden]) ~ .score-value { font-size: 3rem; }
+.history-link {
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  cursor: pointer;
+  color: var(--accent-brass-hover);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.history-link:focus-visible { outline: 2px solid var(--focus-ring); }
+.history-status[data-status="Draw"], .status-readout[data-status="Draw"] { color: #abe1fa; }
+[data-status="Draw"] > .status-mark, [data-status="Draw"] > .history-status-mark { background: currentColor; }
+@media (max-width: 460px) {
+  .action-bar { grid-template-columns: 1fr 1fr; }
+  .action-bar .btn { padding-inline: 5px; }
+  #btn-new-game { grid-column: 1 / -1; }
+}
